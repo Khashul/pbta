@@ -106,18 +106,24 @@ export default class ItemPbta extends Item {
 		if (this.type === "npcMove" || rollType === "formula") {
 			formula = rollFormula;
 		} else if (!["ask", "prompt", "formula"].includes(rollType)) {
-			const { label, value, toggle } = this.actor.system.stats[rollType];
+			const { label, value } = this.actor.system.stats[rollType];
 			options.stat = {
 				label,
 				value
 			};
 			formula += `+ @stats.${rollType}.value`;
-			if (toggle) {
-				const { modifier } = game.pbta.sheetConfig?.statToggle || {};
-				if (!["dis", "adv"].includes(modifier)) {
-					formula += `${modifier >= 0 ? "+" : ""} ${modifier}`;
-					options.stat.value = modifier;
+			const { legacy, toggles } = game.pbta.utils.getStatToggles(game.pbta.sheetConfig?.statToggle);
+			const applicableToggles = game.pbta.utils.getStatTogglesForStat(toggles, rollType);
+			let modTotal = 0;
+			for (const toggle of applicableToggles) {
+				if (!game.pbta.utils.isStatToggleActive(this.actor.system.stats[rollType], toggle, legacy)) continue;
+				if (!["dis", "adv"].includes(toggle.modifier)) {
+					modTotal += Number(toggle.modifier) || 0;
 				}
+			}
+			if (modTotal) {
+				formula += `${modTotal >= 0 ? "+" : ""} ${modTotal}`;
+				options.stat.value = modTotal;
 			}
 		}
 		if (rollMod) {

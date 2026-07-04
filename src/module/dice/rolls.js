@@ -26,9 +26,15 @@ export default class RollPbtA extends Roll {
 		let stat = rollType;
 		if (typeof statOption === "object" && statOption.key) stat = statOption.key;
 		else if (typeof statOption === "string") stat = statOption;
-		if (this.data.stats[stat]?.toggle) {
-			const { modifier } = game.pbta.sheetConfig?.statToggle || {};
-			if (modifier === type) return true;
+
+		const statData = this.data.stats[stat];
+		if (statData) {
+			const { legacy, toggles } = game.pbta.utils.getStatToggles(game.pbta.sheetConfig?.statToggle);
+			const applicableToggles = game.pbta.utils.getStatTogglesForStat(toggles, stat);
+			for (const toggle of applicableToggles) {
+				if (toggle.modifier !== type) continue;
+				if (game.pbta.utils.isStatToggleActive(statData, toggle, legacy)) return true;
+			}
 		}
 
 		return rollMode === type;

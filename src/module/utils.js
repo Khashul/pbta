@@ -199,6 +199,71 @@ export function parseTomlString(tomlString) {
 }
 
 /**
+ * Normalizes `game.pbta.sheetConfig.statToggle` into a consistent list of
+ * toggle definitions, regardless of whether it was configured as a single
+ * legacy toggle (`statToggle = "Highlight"` or `[statToggle] label = "..."`)
+ * or as a map of multiple named toggles (`[statToggle.edge]`, `[statToggle.bane]`, etc).
+ *
+ * The `legacy` flag tells callers whether toggle state should be read from
+ * the actor's `stat.toggle` boolean (old single-toggle worlds) or from
+ * `stat.toggles.<id>` (new multi-toggle worlds), so existing actor data
+ * keeps working unchanged.
+ * @param {object|boolean} statToggle  `game.pbta.sheetConfig.statToggle`
+ * @returns {{legacy: boolean, toggles: Array<{id: string, label: string, modifier: (number|string), stats: (string[]|null)}>}}
+ */
+export function getStatToggles(statToggle) {
+	if (!statToggle) return { legacy: false, toggles: [] };
+
+	// Legacy single-toggle shape.
+	if (statToggle.label) {
+		return {
+			legacy: true,
+			toggles: [{
+				id: "toggle",
+				label: statToggle.label,
+				modifier: statToggle.modifier ?? 0,
+				stats: null
+			}]
+		};
+	}
+
+	// Multi-toggle shape: a map of toggleId -> { label, modifier, stats }.
+	return {
+		legacy: false,
+		toggles: Object.entries(statToggle).map(([id, toggle]) => ({
+			id,
+			label: toggle.label,
+			modifier: toggle.modifier ?? 0,
+			stats: toggle.stats ?? null
+		}))
+	};
+}
+
+/**
+ * Returns whether a given toggle is currently active on a stat, reading
+ * from the correct storage location depending on legacy vs. multi-toggle mode.
+ * @param {object} statData  e.g. `actor.system.stats.hard`
+ * @param {{id: string}} toggle  A single entry from `getStatToggles().toggles`
+ * @param {boolean} legacy
+ * @returns {boolean}
+ */
+export function isStatToggleActive(statData, toggle, legacy) {
+	if (!statData) return false;
+	return legacy ? !!statData.toggle : !!statData.toggles?.[toggle.id];
+}
+
+/**
+ * Returns the toggles from `getStatToggles()` that apply to a given stat,
+ * honoring each toggle's optional `stats` allow-list.
+ * @param {Array<object>} toggles
+ * @param {string} stat
+ * @returns {Array<object>}
+ */
+export function getStatTogglesForStat(toggles, stat) {
+	return toggles.filter((toggle) => !toggle.stats || toggle.stats.includes(stat));
+}
+
+/**
  * Validades the given Sheet Config.
  * @param {object} sheetConfig
  * @returns {object}
@@ -214,16 +279,43 @@ export function convertSheetConfig(sheetConfig) {
 		} else if (k === "statToggle") {
 			if (!v) {
 				newConfig.statToggle = false;
-			} else if (typeof v === "object" && v.label) {
-				newConfig.statToggle = {
-					label: v.label,
-					modifier: v.modifier ?? 0
-				};
-			} else {
+			} else if (typeof v === "string") {
+				// Legacy single toggle, e.g. `statToggle = "Highlight"`.
 				newConfig.statToggle = {
 					label: v,
 					modifier: 0
 				};
+			} else if (typeof v === "object" && v.label) {
+				// Legacy single toggle, e.g.
+				// [statToggle]
+				//   label = "Highlight"
+				//   modifier = "-1"
+				newConfig.statToggle = {
+					label: v.label,
+					modifier: v.modifier ?? 0
+				};
+			} else if (typeof v === "object") {
+				// Multiple named toggles, e.g.
+				// [statToggle.edge]
+				//   label = "Edge"
+				//   modifier = 2
+				// [statToggle.bane]
+				//   label = "Bane"
+				//   modifier = -2
+				const toggles = {};
+				for (const [toggleId, toggleData] of Object.entries(v)) {
+					if (!toggleData || typeof toggleData !== "object" || !toggleData.label) continue;
+					toggles[toggleId] = {
+						label: toggleData.label,
+						modifier: toggleData.modifier ?? 0,
+						// Optional allow-list restricting which stats display this toggle.
+						// Leave unset/empty to show it on every stat.
+						stats: Array.isArray(toggleData.stats) ? toggleData.stats : null
+					};
+				}
+				newConfig.statToggle = foundry.utils.isEmpty(toggles) ? false : toggles;
+			} else {
+				newConfig.statToggle = false;
 			}
 		} else if (k === "statToken") {
 			if (!v) {

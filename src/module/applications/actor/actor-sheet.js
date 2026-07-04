@@ -140,7 +140,17 @@ export default class PbtaActorSheet extends foundry.appv1.sheets.ActorSheet {
 					return { name: p.name, uuid: p.uuid };
 				});
 
+			const { legacy, toggles } = game.pbta.utils.getStatToggles(sheetConfig?.statToggle);
 			context.statToggle = sheetConfig?.statToggle ?? false;
+			context.statToggleLegacy = legacy;
+			if (context.statToggle && context.system.stats) {
+				for (const [key, stat] of Object.entries(context.system.stats)) {
+					stat.availableToggles = game.pbta.utils.getStatTogglesForStat(toggles, key).map((toggle) => ({
+						...toggle,
+						active: game.pbta.utils.isStatToggleActive(stat, toggle, legacy)
+					}));
+				}
+			}
 			context.statToken = sheetConfig?.statToken ?? false;
 			context.statClock = sheetConfig?.statClock ?? false;
 			context.statSettings = sheetConfig.actorTypes[this.actor.baseType]?.stats ?? {};

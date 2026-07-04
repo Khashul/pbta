@@ -27,9 +27,17 @@
 			<span class="token-modif" data-action="increase" data-attr="stats.{{key}}.value">+</span>
 			{{else}}
 				{{#if ../statToggle}}
-				<label class="stat-toggle checkbox"><input type="checkbox" name="system.stats.{{key}}.toggle" {{checked stat.toggle}}/>
-					{{../statToggle.label}}
-				</label>
+					{{#if ../statToggleLegacy}}
+					<label class="stat-toggle checkbox"><input type="checkbox" name="system.stats.{{key}}.toggle" {{checked stat.toggle}}/>
+						{{../statToggle.label}}
+					</label>
+					{{else}}
+						{{#each stat.availableToggles as |toggle|}}
+						<label class="stat-toggle checkbox"><input type="checkbox" name="system.stats.{{key}}.toggles.{{toggle.id}}" {{checked toggle.active}}/>
+							{{toggle.label}}
+						</label>
+						{{/each}}
+					{{/if}}
 				{{/if}}
 				{{#if ../statClock}}
 				<div class="cell__clock flexrow">

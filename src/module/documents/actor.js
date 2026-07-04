@@ -227,12 +227,18 @@ export default class ActorPbta extends Actor {
 		let formula = this.getRollFormula();
 		if (stat) {
 			formula += `+ @stats.${stat}.value`;
-			if (this.system.stats[stat].toggle) {
-				const { modifier } = game.pbta.sheetConfig?.statToggle || {};
-				if (!["dis", "adv"].includes(modifier)) {
-					formula += `${modifier >= 0 ? "+" : ""} ${modifier}`;
+			const { legacy, toggles } = game.pbta.utils.getStatToggles(game.pbta.sheetConfig?.statToggle);
+			const applicableToggles = game.pbta.utils.getStatTogglesForStat(toggles, stat);
+			let modTotal = 0;
+			for (const toggle of applicableToggles) {
+				if (!game.pbta.utils.isStatToggleActive(this.system.stats[stat], toggle, legacy)) continue;
+				// "adv"/"dis" toggles affect which dice are kept (handled in RollPbtA),
+				// not the flat modifier, so they're excluded from the sum here.
+				if (!["dis", "adv"].includes(toggle.modifier)) {
+					modTotal += Number(toggle.modifier) || 0;
 				}
 			}
+			if (modTotal) formula += `${modTotal >= 0 ? "+" : ""} ${modTotal}`;
 		}
 		return formula;
 	}
